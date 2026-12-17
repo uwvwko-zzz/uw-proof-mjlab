@@ -1,0 +1,83 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROOF · Dog27 运动演示</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10151b;color:#e8eef3;font:14px/1.55 system-ui,sans-serif}main{max-width:1350px;margin:auto;padding:3vw}header,.row,footer{display:flex;align-items:center;justify-content:space-between;gap:10px}header{margin-bottom:20px}b{color:#68e3be;letter-spacing:.1em}h1{font-size:21px;font-weight:600;margin:0}small,footer,label{color:#a1afbe}section{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:18px}article,aside{background:#19212b;border:1px solid #303944;border-radius:14px;overflow:hidden}aside{padding:18px}article{align-self:start}img{background:#080c11;width:100%;aspect-ratio:1.5;display:block;touch-action:none;cursor:grab}button,select{font:inherit;background:#252f3c;color:#eff4fb;border:1px solid #3b4859;border-radius:7px;cursor:pointer;padding:8px 12px}button:hover{border-color:#68e3be}button.on{color:#10151b;background:#68e3be}button.stop{color:#ff9b89}select{width:100%;margin:7px 0}input{width:100%;accent-color:#68e3be;margin:9px 0 13px}.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0 20px}.pad button{user-select:none;touch-action:none;font:bold 17px monospace}.pad small{font:12px system-ui;display:block;color:inherit}.numbers{display:flex;gap:6%;padding:14px 18px;flex-wrap:wrap}output{font:16px monospace;color:#68e3be}footer{font-size:13px;margin-top:16px;flex-wrap:wrap}.row button{flex:1}hr{border:0;border-top:1px solid #303944;margin:14px 0}#model{font:13px monospace;color:#b1becf}@media(max-width:850px){section{grid-template-columns:1fr}main{padding:12px}h1{font-size:16px}}
+</style>
+<main>
+<header><h1><b>PROOF</b>　Dog27 轮足运动</h1><span id="model"></span></header>
+<section><article>
+<img id="view" src="/api/stream.mjpg" alt="正在连接 MuJoCo 画面">
+<div class="numbers"><label>前向速度　<output id="vx">—</output> m/s</label><label>横向速度　<output id="vy">—</output> m/s</label><label>航向　<output id="yaw">—</output> °</label></div>
+<div style="padding:0 18px 14px"><small>策略指令　前后 / 横移 / 转向　</small><output id="cmd">—</output></div></article>
+<aside><div class="row"><strong>运动控制</strong><small>按住移动 · 松开归零</small></div>
+<div class="pad" id="keys"></div><div id="sliders"></div>
+<div class="row"><button id="reset">复位 R</button><button id="stop" class="stop">停止 Space</button></div>
+<hr><label>地形</label><select id="tile"></select>
+<div class="row"><label>课程等级</label><output id="levelText"></output></div>
+<input type="range" id="level" min="0" max="9" step="1">
+<div class="row"><button id="blind">盲走 B</button><button id="pause">暂停 P</button></div></aside>
+</section>
+<footer><span id="status">拖动旋转 · 右键平移 · 滚轮缩放 · F 视角回中 · 视角始终跟随机器人</span><button id="exit">退出演示</button></footer>
+</main>
+<script>
+const meta=__META__, $=id=>document.getElementById(id);
+$('model').textContent=meta.terrain+' / '+meta.model;
+let queue=Promise.resolve(), state={},held=new Set();
+function post(route,data){queue=queue.then(()=>fetch('/api/'+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})).catch(()=>{$('status').textContent='连接已断开'})}
+function key(k,pressed){
+ if(pressed===held.has(k))return;
+ if(pressed)held.add(k);else held.delete(k);
+ $(k).classList.toggle('on',pressed);post('key',{key:k,pressed})
+}
+function release(){for(const k of [...held])key(k,false)}
+function action(a){release();post('action',{action:a})}
+function change(k,v){state[k]=v;post('state',{[k]:v})}
+function buttons(){
+ $('blind').classList.toggle('on',!!state.blind);$('blind').textContent=state.blind?'盲走中 B':'盲走 B';
+ $('pause').textContent=state.paused?'继续 P':'暂停 P';
+}
+for(const [k,name] of Object.entries({q:'左转',w:'前进',e:'右转',a:'左移',s:'后退',d:'右移'})){
+ const btn=document.createElement('button');btn.id=k;btn.innerHTML=k.toUpperCase()+'<small>'+name+'</small>';
+ btn.onpointerdown=e=>{btn.setPointerCapture(e.pointerId);key(k,true)};btn.onlostpointercapture=()=>key(k,false);$('keys').appendChild(btn);
+}
+$('reset').onclick=()=>action('reset');$('stop').onclick=()=>action('stop');
+$('exit').onclick=()=>{action('close_panel');$('view').removeAttribute('src');$('status').textContent='演示已退出'};
+$('blind').onclick=()=>{change('blind',Number(!state.blind));buttons()};
+$('pause').onclick=()=>{release();change('paused',Number(!state.paused));buttons()};
+addEventListener('blur',release);addEventListener('pagehide',()=>navigator.sendBeacon('/api/action',new Blob([JSON.stringify({action:'stop'})],{type:'application/json'})));
+addEventListener('keydown',e=>{
+ const k=e.key.toLowerCase();if(e.ctrlKey||e.altKey||e.metaKey)return;
+ if(!'qweasdrbpf '.includes(k)||k.length!==1)return;
+ e.preventDefault();if(e.repeat)return;
+ if('qweasd'.includes(k))key(k,true);
+ else if(k==='f'){release();action('recenter')}
+ else $(({r:'reset',b:'blind',p:'pause',' ':'stop'})[k]).click()
+});
+addEventListener('keyup',e=>{const k=e.key.toLowerCase();if(held.has(k))key(k,false)});
+const view=$('view');view.ondragstart=view.oncontextmenu=()=>false;
+view.onpointerdown=e=>view.setPointerCapture(e.pointerId);
+view.onpointermove=e=>{if(e.buttons)post('camera_move',{action:e.buttons===1?'rotate':'pan',dx:e.movementX/view.width,dy:e.movementY/view.height})};
+view.onwheel=e=>{e.preventDefault();post('camera_move',{action:'zoom',dy:Math.sign(e.deltaY)*.045})};
+async function init(){
+ state=await(await fetch('/api/state')).json();buttons();
+ meta.tiles.forEach((name,i)=>$('tile').add(new Option(name,i)));$('tile').value=state.tile;
+ $('tile').onchange=e=>{release();change('tile',+e.target.value)};
+ $('level').value=state.level;$('levelText').value=state.level;
+ $('level').oninput=e=>$('levelText').value=e.target.value;
+ $('level').onchange=e=>{release();change('level',+e.target.value)};
+ for(const [k,name,max] of [['linear_x','前后指令 m/s',1.5],['linear_y','横移指令 m/s',.6],['yaw','转向指令 rad/s',1]]){
+  const label=document.createElement('label');label.className='row';label.textContent=name;
+  const val=document.createElement('output');label.append(val);
+  const x=document.createElement('input');Object.assign(x,{type:'range',min:0,max,step:.05,value:state[k]});
+  x.oninput=()=>val.value=(+x.value).toFixed(2);x.oninput();x.onchange=()=>change(k,+x.value);$('sliders').append(label,x);
+ }
+ while(true){
+  const s=await(await fetch('/api/state')).json();
+  $('cmd').value=(s.command||[0,0,0]).map(x=>x.toFixed(2)).join('　');
+  $('vx').value=(s.vx??0).toFixed(2);$('vy').value=(s.vy??0).toFixed(2);$('yaw').value=((s.heading??0)*180/Math.PI).toFixed(1);
+  await new Promise(r=>setTimeout(r,200))
+ }
+}
+init().catch(()=>$('status').textContent='连接已结束');
+</script></html>

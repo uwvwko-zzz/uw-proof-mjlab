@@ -1,0 +1,26 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+.ruff_cache/
+.pytest_cache/
+MUJOCO_LOG.TXT
+*.log
+
+# Ignore all checkpoints by default.
+*.pt
+
+# Keep only the first-stage rough teacher, V4.1 teacher, and V4.1 student weights.
+logs/*
+!logs/rough4096_compact_1797426829912/
+logs/rough4096_compact_1797426829912/*
+!logs/rough4096_compact_1797426829912/*.pt
+
+!logs/v4.1/
+logs/v4.1/*
+!logs/v4.1/*.pt
+
+!logs/student_v41/
+logs/student_v41/*
+!logs/student_v41/*.pt
